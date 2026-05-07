@@ -25,6 +25,14 @@
 let
   version = "1.4.0.2";
   rev = "rb-v${version}";
+  dotnet-sdk = dotnetCorePackages.combinePackages [
+    dotnetCorePackages.sdk_10_0
+    dotnetCorePackages.sdk_9_0
+  ];
+  dotnet-runtime = dotnetCorePackages.combinePackages [
+    dotnetCorePackages.runtime_10_0
+    dotnetCorePackages.runtime_9_0
+  ];
 in
 buildDotnetModule rec {
   pname = "XIVLauncher-RB";
@@ -48,8 +56,7 @@ buildDotnetModule rec {
   nugetDeps = ./deps.json;
   runtimeId = "linux-x64";
 
-  dotnet-sdk = dotnetCorePackages.sdk_10_0;
-  dotnet-runtime = dotnetCorePackages.runtime_10_0;
+  inherit dotnet-sdk dotnet-runtime;
 
   selfContainedBuild = true;
 

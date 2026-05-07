@@ -12,6 +12,7 @@
 
   outputs =
     {
+      self,
       nixpkgs,
       xivlauncher-rb-src,
       ...
@@ -43,6 +44,14 @@
         }
       );
 
+      nixosModules.default =
+        { pkgs, ... }:
+        {
+          environment.systemPackages = [
+            self.packages.${pkgs.system}.xivlauncher-rb
+          ];
+        };
+
       formatter = forAllSystems (
         system:
         let
@@ -61,9 +70,7 @@
       );
 
       overlays.default = final: prev: {
-        xivlauncher-rb = final.callPackage ./package.nix {
-          src = xivlauncher-rb-src;
-        };
+        xivlauncher-rb = self.packages.${final.system}.xivlauncher-rb;
       };
     };
 }
