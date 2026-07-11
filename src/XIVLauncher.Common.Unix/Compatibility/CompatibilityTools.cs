@@ -24,6 +24,7 @@ public class CompatibilityTools
     private const uint NVAPI_CLEANUP_THRESHHOLD = 5;
     private const uint WINE_CLEANUP_THRESHHOLD = 10;
 
+    private readonly DirectoryInfo storageDirectory;
     private readonly DirectoryInfo wineDirectory;
     private readonly DirectoryInfo dxvkDirectory;
     private readonly DirectoryInfo nvapiDirectory;
@@ -70,14 +71,20 @@ public class CompatibilityTools
         this.dxvkAsyncOn = dxvkAsyncOn;
         this.gplAsyncCacheOn = gplAsyncCacheOn;
         this.extraCommands = commands;
-        this.wineDirectory = new DirectoryInfo(Path.Combine(Settings.Paths.ToolsFolder.FullName, "wine"));
-        this.dxvkDirectory = new DirectoryInfo(Path.Combine(Settings.Paths.ToolsFolder.FullName, "dxvk"));
-        this.nvapiDirectory = new DirectoryInfo(Path.Combine(Settings.Paths.ToolsFolder.FullName, "nvapi"));
-        this.umuDirectory = new DirectoryInfo(Path.Combine(Settings.Paths.ToolsFolder.FullName, "umu"));
+        this.storageDirectory = Settings.Paths.StorageFolder;
+        this.wineDirectory = new DirectoryInfo(Path.Combine(Settings.Paths.StorageFolder.FullName, "compatibilitytool", "wine"));
+        this.dxvkDirectory = new DirectoryInfo(Path.Combine(Settings.Paths.StorageFolder.FullName, "compatibilitytool", "dxvk"));
+        this.nvapiDirectory = new DirectoryInfo(Path.Combine(Settings.Paths.StorageFolder.FullName, "compatibilitytool", "nvapi"));
+        this.umuDirectory = new DirectoryInfo(Path.Combine(Settings.Paths.StorageFolder.FullName, "compatibilitytool", "umu"));
         this.gameDirectory = Settings.Paths.GameFolder;
         this.configDirectory = Settings.Paths.ConfigFolder;
         this.steamDirectory = Settings.Paths.SteamFolder;
 
+        this.wineDirectory.Create();
+        this.dxvkDirectory.Create();
+        this.nvapiDirectory.Create();
+        this.umuDirectory.Create();
+    
         // TODO: Replace these with a nicer way of preventing a pileup of compat tools,
         // This implementation is just a hack.
         if (Directory.GetFiles(dxvkDirectory.FullName).Length >= DXVK_CLEANUP_THRESHHOLD)
@@ -98,14 +105,6 @@ public class CompatibilityTools
 
         this.logWriter = new StreamWriter(wineSettings.LogFile.FullName);
 
-        if (!this.wineDirectory.Exists)
-            this.wineDirectory.Create();
-        if (!this.dxvkDirectory.Exists)
-            this.dxvkDirectory.Create();
-        if (!this.nvapiDirectory.Exists)
-            this.nvapiDirectory.Create();
-        if (!this.umuDirectory.Exists)
-            this.umuDirectory.Create();
         if (!this.steamDirectory.Exists && this.Settings.IsUsingUmu)
         {
             this.steamDirectory.Create();
@@ -142,13 +141,45 @@ public class CompatibilityTools
 
     public async Task EnsureTool(HttpClient httpClient, DirectoryInfo tempPath)
     {
-        // Download Umu Launcher if it's missing.
-        if (Settings.IsUsingUmu && !File.Exists(RuntimePath))
+        if (Settings.IsUsingUmu)
         {
-            if (string.IsNullOrEmpty(Settings.UmuLauncher.DownloadUrl))
+            // Download Umu Launcher if it's missing.
+            var downloadUrlExists = !string.IsNullOrEmpty(Settings.UmuLauncher.DownloadUrl);
+            if (!File.Exists(RuntimePath) && !downloadUrlExists)
                 throw new ArgumentNullException("Umu Launcher selected, but is not present, and no download url provided.");
-            Log.Information($"umu-run is not in $PATH, downloading {Settings.UmuLauncher.DownloadUrl} to {umuDirectory.FullName}");
-            await DownloadRuntime().ConfigureAwait(false);
+
+            if (downloadUrlExists) 
+            {
+                var downloadUmu = false;
+                var urlParts = Settings.UmuLauncher.DownloadUrl.Split('/');
+                var webVersion = urlParts[urlParts.Length - 2]; // The version is the second to last part of the url.
+                if (File.Exists(Path.Combine(umuDirectory.FullName, "version")))
+                {
+                    var currentVersion = File.ReadAllText(Path.Combine(umuDirectory.FullName, "version")).Trim();
+                    if (currentVersion != webVersion)
+                    {
+                        downloadUmu = true;
+                        Log.Information($"[UMU]Umu Launcher version mismatch. Current version: {currentVersion}, expected version: {webVersion}. Downloading...");
+                    }
+                }
+                else
+                {
+                    downloadUmu = true;
+                    Log.Information($"[UMU] Umu Launcher version file not found. Expected at {Path.Combine(umuDirectory.FullName, "version")}. Downloading...");
+                }                
+                
+                if (downloadUmu)
+                {
+                    if (string.IsNullOrEmpty(Settings.UmuLauncher.DownloadUrl))
+                        throw new ArgumentNullException("Umu Launcher selected, but is not present, and no download url provided.");
+                    umuDirectory.Delete(true);
+                    umuDirectory.Create();
+                    Log.Information($"[UMU] umu-run is not in $PATH, downloading {Settings.UmuLauncher.DownloadUrl} to {umuDirectory.FullName}");
+                    await Runtime.DownloadRuntime(httpClient, umuDirectory.Parent, Settings.UmuLauncher.DownloadUrl).ConfigureAwait(false);
+                    File.WriteAllText(Path.Combine(umuDirectory.FullName, "version"), webVersion);
+                }  
+            }
+
         }
 
         if (Settings.IsProton)
@@ -181,7 +212,7 @@ public class CompatibilityTools
         if (isNvapiEnabled)
         {
             await Nvapi.Nvapi.InstallNvapi(httpClient, Settings.Prefix, nvapiDirectory, nvapiVersion).ConfigureAwait(false);
-            Nvapi.Nvapi.CopyNvngx(Settings.Paths.GameFolder, Settings.Prefix);
+            Nvapi.Nvapi.CopyNvngx(Settings.Paths.GameFolder, Settings.Prefix, storageDirectory);
         }
         IsToolReady = true;
     }
@@ -197,20 +228,6 @@ public class CompatibilityTools
         PlatformHelpers.Untar(tempFilePath, targetPath.FullName);
         Log.Information("Compatibility tool {Name} successfully extracted to {Path}", Settings.WineRelease.Label, targetPath.FullName);
         File.Delete(tempFilePath);
-    }
-
-    private async Task DownloadRuntime()
-    {
-        using var client = HappyEyeballsHttp.CreateHttpClient();
-        var tempPath = PlatformHelpers.GetTempFileName();
-        await File.WriteAllBytesAsync(tempPath, await client.GetByteArrayAsync(Settings.UmuLauncher.DownloadUrl).ConfigureAwait(false)).ConfigureAwait(false);
-        if (!CompatUtil.EnsureChecksumMatch(tempPath, [Settings.UmuLauncher.Checksum]))
-        {
-            throw new InvalidDataException("SHA512 checksum verification failed");
-        }
-        PlatformHelpers.Untar(tempPath, umuDirectory.Parent.FullName);
-        Log.Information("Umu Launcher successfully extracted to {Path}", umuDirectory.FullName);
-        File.Delete(tempPath);
     }
 
     public void EnsurePrefix()

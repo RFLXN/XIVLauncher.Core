@@ -41,7 +41,7 @@ namespace XIVLauncher.Core;
 
 sealed class Program
 {
-    private const string APP_NAME = "xlcore";
+    internal const string APP_NAME = "dev.goats.xivlauncher";
     private static readonly Vector3 ClearColor = new(0.1f, 0.1f, 0.1f);
     private static string[] mainArgs = [];
     private static LauncherApp launcherApp = null!;
@@ -79,10 +79,6 @@ sealed class Program
     public static DxvkManager DxvkManager { get; private set; }
     public static NvapiManager NvapiManager { get; private set; }
     public static bool GameHasClosed { get; set; } = false;
-    public static bool IsGameModeInstalled = CoreEnvironmentSettings.IsGameModeInstalled();
-    public static bool IsMangoHudInstalled = CoreEnvironmentSettings.IsMangoHudInstalled();
-
-    public static bool IsGamescopeInstalled = CoreEnvironmentSettings.IsGamescopeInstalled();
 
     // TODO: We don't have the steamworks api for this yet.
     public static bool IsSteamDeckHardware => CoreEnvironmentSettings.IsDeck.HasValue ?
@@ -239,20 +235,11 @@ sealed class Program
     {
         mainArgs = args;
 
-        bool badxlpath = false;
-        var badxlpathex = new Exception();
-        string? useAltPath = CoreEnvironmentSettings.GetAltUserDir();
-        
-        try
-        {
-            storage = new Storage(APP_NAME, useAltPath);
-        }
-        catch (Exception e)
-        {
-            storage = new Storage(APP_NAME);
-            badxlpath = true;
-            badxlpathex = e;
-        }
+        // StorageHelper will handle moving old storage to the new XDG path if possible, and will return the correct path to use for storage.
+        var userDir = StorageHelper.GetStoragePath();
+        storage = new Storage(APP_NAME, userDir);
+        if (CoreEnvironmentSettings.MakeSymlink && !StorageHelper.CheckConfigFileExists("nosymlink"))
+            StorageHelper.MakeSymlink(storage.Root.FullName);
 
         SetupLogging(mainArgs);
         if (Environment.OSVersion.Platform == PlatformID.Unix)
@@ -261,18 +248,16 @@ sealed class Program
             WineManager = new WineManager(storage.Root.FullName, CoreEnvironmentSettings.IgnoreLists, CoreEnvironmentSettings.DisableListUpdate);
             DxvkManager = new DxvkManager(storage.Root.FullName, CoreEnvironmentSettings.IgnoreLists, CoreEnvironmentSettings.DisableListUpdate);
             NvapiManager = new NvapiManager(storage.Root.FullName, CoreEnvironmentSettings.IgnoreLists, CoreEnvironmentSettings.DisableListUpdate);
+            
             LoadConfig(storage);
-            WineManager.DownloadWineList(Config.RB_KeepToolsUpdated ?? true);
-            DxvkManager.DownloadDxvkList(Config.RB_KeepToolsUpdated ?? true);
-            NvapiManager.DownloadNvapiList(Config.RB_KeepToolsUpdated ?? true);
+            FixConfigPaths();
+            
+            WineManager.DownloadWineList(Config.RB_KeepToolsUpdated ?? true, HttpClient).ConfigureAwait(false);
+            DxvkManager.DownloadDxvkList(Config.RB_KeepToolsUpdated ?? true, HttpClient).ConfigureAwait(false);
+            NvapiManager.DownloadNvapiList(Config.RB_KeepToolsUpdated ?? true, HttpClient).ConfigureAwait(false);
         }
         else
             LoadConfig(storage);
-
-        if (badxlpath)
-        {
-            Log.Error(badxlpathex, $"Bad value for XL_USERDIR or XL_PATH: {useAltPath}. Using ~/.xlcore instead.");
-        }
 
         if (CoreEnvironmentSettings.ClearAll)
         {
@@ -463,7 +448,6 @@ sealed class Program
                         (Config.RB_WineStartupType == RBWineStartupType.Custom && WineSettings.IsValidProtonBinaryPath(Config.RB_WineBinaryPath));
         var winePrefix = isProton ? (new DirectoryInfo(CoreEnvironmentSettings.ProtonPrefix ?? Path.Combine(storage.Root.FullName, "protonprefix"))) :
                                     (new DirectoryInfo(CoreEnvironmentSettings.WinePrefix ?? Path.Combine(storage.Root.FullName, "wineprefix")));
-        var toolsFolder = storage.GetFolder("compatibilitytool");
         var wineRelease = Config.RB_WineStartupType switch
         {
             RBWineStartupType.Custom => WineSettings.IsValidWineBinaryPath(Config.RB_WineBinaryPath) ? 
@@ -481,12 +465,9 @@ sealed class Program
             NvapiManager.GetNvapi(Config.RB_NvapiVersion);
         var async = Config.RB_DxvkVersion.Contains("async") && Config.DxvkAsyncEnabled == true;
         var gplcache = Config.RB_DxvkVersion.Contains("gplasync") && Config.RB_GPLAsyncCacheEnabled == true;
-        var paths = new XLCorePaths(winePrefix, toolsFolder, Config.GamePath, Config.GameConfigPath, WineManager.SteamFolder);
+        var paths = new XLCorePaths(winePrefix, storage.Root, Config.GamePath, Config.GameConfigPath, WineManager.SteamFolder);
         var useUmu = Config.RB_UmuLauncher != RBUmuLauncherType.Disabled;
         var wineSettings = new WineSettings(wineRelease, useUmu ? WineManager.Runtime : null, Config.WineDLLOverrides ?? "", paths, Config.WineDebugVars, wineLogFile, Config.RB_WineSync ?? RBWineSyncType.FSync, Config.WaylandEnabled ?? false);
-        toolsFolder.CreateSubdirectory("wine");
-        toolsFolder.CreateSubdirectory("dxvk");
-        toolsFolder.CreateSubdirectory("nvapi");
         var customHud = Config.RB_HudType switch
         {
             RBHudType.None => "0",
@@ -508,7 +489,7 @@ sealed class Program
     {
         bool usingMangoHud = false;
         bool usingMangoApp = false;
-        if (IsMangoHudInstalled)
+        if (CoreEnvironmentSettings.IsMangoHudInstalled)
         {
             switch (Config.RB_HudType)
             {
@@ -524,7 +505,7 @@ sealed class Program
         }
         
         var commands = new List<ExtraCommand>();
-        if ((Config.RB_GamescopeEnabled ?? false) && IsGamescopeInstalled)
+        if ((Config.RB_GamescopeEnabled ?? false) && CoreEnvironmentSettings.IsGamescopeInstalled)
         {
             if ((Config.RB_GamescopeArguments ?? "").Contains("--mangoapp"))
                 usingMangoApp = true;
@@ -677,6 +658,25 @@ sealed class Program
         ClearTools(tsbutton);
         ClearLogs(true);
         ClearNvngx();
+    }
+
+    public static void FixConfigPaths()
+    {
+        Config.GamePath = StorageHelper.FixConfigPath(Config.GamePath);
+        Config.GameConfigPath = StorageHelper.FixConfigPath(Config.GameConfigPath);
+        if (Config.GamePath.Name == Config.GameConfigPath.Name && Config.GameConfigPath.FullName.StartsWith(storage.Root.FullName))
+            Config.GameConfigPath = storage.GetFolder("ffxivConfig");
+        Config.PatchPath = StorageHelper.FixConfigPath(Config.PatchPath);
+        // Doesn't exist in XIVLauncher-RB
+        // Config.WineBinaryPath = StorageHelper.FixConfigPath(Config.WineBinaryPath);
+        Config.DalamudManualInjectPath = StorageHelper.FixConfigPath(Config.DalamudManualInjectPath);
+
+        // RB-specific paths
+        Config.RB_WineBinaryPath = StorageHelper.FixConfigPath(Config.RB_WineBinaryPath);
+        Config.RB_MangoHudCustomFile = StorageHelper.FixConfigPath(Config.RB_MangoHudCustomFile);
+        Config.RB_App1 = StorageHelper.FixConfigPath(Config.RB_App1);
+        Config.RB_App2 = StorageHelper.FixConfigPath(Config.RB_App2);
+        Config.RB_App3 = StorageHelper.FixConfigPath(Config.RB_App3);
     }
 
     public static void ResetUIDCache(bool tsbutton = false) => launcherApp.UniqueIdCache.Reset();

@@ -5,7 +5,7 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     xivlauncher-rb-src = {
-      url = "git+https://github.com/RFLXN/XIVLauncher.Core.git?ref=RB-patched&submodules=1";
+      url = "git+https://github.com/rankynbass/XIVLauncher.Core.git?ref=RB-patched&submodules=1";
       flake = false;
     };
   };
@@ -41,6 +41,34 @@
           };
 
           default = xivlauncher-rb;
+        }
+      );
+
+      devShells = forAllSystems (
+        system:
+        let
+          pkgs = pkgsFor system;
+        in
+        {
+          default = pkgs.mkShell {
+            packages = [ pkgs.dotnetCorePackages.sdk_10_0 ];
+            env.LD_LIBRARY_PATH = lib.makeLibraryPath (
+              with pkgs;
+              [
+                gamemode
+                icu
+                libdecor
+                libXcursor
+                libXfixes
+                libXi
+                libxkbcommon
+                libxrandr
+                libxscrnsaver
+                vulkan-loader
+                wayland
+              ]
+            );
+          };
         }
       );
 

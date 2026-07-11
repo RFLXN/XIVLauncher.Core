@@ -9,6 +9,7 @@
   gnutls,
   gst_all_1,
   gzip,
+  libdecor,
   libsecret,
   libunwind,
   makeDesktopItem,
@@ -23,7 +24,7 @@
 }:
 
 let
-  version = "1.4.0.2";
+  version = "1.4.0.8";
   rev = "rb-v${version}";
   dotnet-sdk = dotnetCorePackages.combinePackages [
     dotnetCorePackages.sdk_10_0
@@ -120,6 +121,7 @@ buildDotnetModule rec {
 
   runtimeDeps = [
     sdl3
+    libdecor
     libsecret
     glib
     gnutls

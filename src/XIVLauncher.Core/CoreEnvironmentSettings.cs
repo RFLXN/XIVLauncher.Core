@@ -27,12 +27,35 @@ public static class CoreEnvironmentSettings
     public static string? WinePrefix => System.Environment.GetEnvironmentVariable("WINEPREFIX");
     public static string? ProtonPrefix => System.Environment.GetEnvironmentVariable("PROTONPREFIX");
     public static bool IsAppImage => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPIMAGE_ROOT"));
+    public static bool MakeSymlink => CheckEnvBool("XL_MAKE_SYMLINK", true);
+    
+    private static string? userDir = null;
+    public static string UserDir
+    {
+        get
+        {
+            if (userDir != null)
+                return userDir;
+                
+            var uDir = Environment.GetEnvironmentVariable("XL_USERDIR") ?? "";
+            var uDir2 = Environment.GetEnvironmentVariable("XL_USER_DIR") ?? "";
+            var xlPath = Environment.GetEnvironmentVariable("XL_PATH") ?? "";
+            if (!string.IsNullOrEmpty(uDir))
+                userDir = uDir;
+            else if (!string.IsNullOrEmpty(uDir2))
+                userDir = uDir2;
+            else
+                userDir = xlPath;
+            return userDir;
+        }
+    }
 
-    private static bool CheckEnvBool(string key)
+    private static bool CheckEnvBool(string key, bool defaultValue = false)
     {
         string val = (Environment.GetEnvironmentVariable(key) ?? string.Empty).ToLower();
         if (val == "1" || val == "true" || val == "yes" || val == "y" || val == "on") return true;
-        return false;
+        if (val == "0" || val == "false" || val == "no" || val == "n" || val == "off") return false;
+        return defaultValue;
     }
 
     private static bool? CheckEnvBoolOrNull(string key)
@@ -58,14 +81,6 @@ public static class CoreEnvironmentSettings
         return result;
     }
 
-    public static string? GetAltUserDir()
-    {
-        var alt1 = Environment.GetEnvironmentVariable("XL_USERDIR");
-        var alt2 = Environment.GetEnvironmentVariable("XL_PATH");
-        if (alt1 is not null) return alt1;
-        return alt2;
-    }
-
     public static string GetCType()
     {
         if (OperatingSystem.IsWindows())
@@ -83,76 +98,84 @@ public static class CoreEnvironmentSettings
 
     static private bool? gameModeInstalled = null;
 
-    static public bool IsGameModeInstalled()
+    static public bool IsGameModeInstalled
     {
-        if (gameModeInstalled is not null)
-            return gameModeInstalled ?? false;
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+        get
         {
-            var handle = IntPtr.Zero;
-            gameModeInstalled = NativeLibrary.TryLoad("libgamemodeauto.so.0", out handle);
-            NativeLibrary.Free(handle);
+            if (gameModeInstalled is not null)
+                return gameModeInstalled ?? false;
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            {
+                var handle = IntPtr.Zero;
+                gameModeInstalled = NativeLibrary.TryLoad("libgamemodeauto.so.0", out handle);
+                NativeLibrary.Free(handle);
+            }
+            else
+                gameModeInstalled = false;
+            return gameModeInstalled ?? false;
         }
-        else
-            gameModeInstalled = false;
-        return gameModeInstalled ?? false;
     }
 
 
     private static bool? mangoHudFound =  null;
 
-    public static bool IsMangoHudInstalled()
+    public static bool IsMangoHudInstalled
     {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return false;
-        if (mangoHudFound is null)
+        get
         {
-            mangoHudFound = false;
-            string[] libraryPaths = [ "/app/lib", "/usr/lib64", "/usr/lib", "/lib64", "/lib", "/var/lib/snapd/hostfs/usr/lib64", "/var/lib/snapd/hostfs/usr/lib" ];
-            var options = new EnumerationOptions
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return false;
+            if (mangoHudFound is null)
             {
-                RecurseSubdirectories = true,
-                MaxRecursionDepth = 8
-            };
-            foreach (var path in libraryPaths)
-            {
-                if (!Directory.Exists(path))
-                    continue;
-
-                if (Directory.GetFiles(path, "libMangoHud.so", options).Length > 0)
+                mangoHudFound = false;
+                string[] binPaths = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':');
+                var options = new EnumerationOptions
                 {
-                    mangoHudFound = true;
-                    break;
+                    RecurseSubdirectories = false
+                };
+                foreach (var path in binPaths)
+                {
+                    if (!Directory.Exists(path))
+                        continue;
+
+                    if (Directory.GetFiles(path, "mangohud", options).Length > 0)
+                    {
+                        mangoHudFound = true;
+                        break;
+                    }
                 }
             }
+            return mangoHudFound ?? false;
         }
-        return mangoHudFound ?? false;
     }
 
     private static bool? gamescopeFound = null;
 
-    public static bool IsGamescopeInstalled()
+    public static bool IsGamescopeInstalled
     {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return false;
-        if (gamescopeFound is null)
+        get
         {
-            gamescopeFound = false;
-            string[] binPaths = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':');
-            var options = new EnumerationOptions
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return false;
+            if (gamescopeFound is null)
             {
-                RecurseSubdirectories = false
-            };
-            foreach (var path in binPaths)
-            {
-                if (!Directory.Exists(path))
-                    continue;
-
-                if (Directory.GetFiles(path, "gamescope", options).Length > 0)
+                gamescopeFound = false;
+                string[] binPaths = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':');
+                var options = new EnumerationOptions
                 {
-                    gamescopeFound = true;
-                    break;
+                    RecurseSubdirectories = false
+                };
+                foreach (var path in binPaths)
+                {
+                    if (!Directory.Exists(path))
+                        continue;
+
+                    if (Directory.GetFiles(path, "gamescope", options).Length > 0)
+                    {
+                        gamescopeFound = true;
+                        break;
+                    }
                 }
             }
+            return gamescopeFound ?? false;
         }
-        return gamescopeFound ?? false;
     }
 }
