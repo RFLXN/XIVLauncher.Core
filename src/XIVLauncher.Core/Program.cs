@@ -46,6 +46,10 @@ sealed class Program
     private static string[] mainArgs = [];
     private static LauncherApp launcherApp = null!;
     private static unsafe SDLWindow* window = null!;
+
+    public static unsafe SDLWindow* Window => window;
+
+    public static bool SDLFilePickerOpen;
     private static unsafe SDLGPUDevice* gpuDevice = null!;
     public static unsafe SDLGPUDevice* GPUDevice => gpuDevice;
     private static ImGuiBindings guiBindings = null!;
@@ -100,6 +104,7 @@ sealed class Program
                  .UseCommandLineArgs()
                  .UseIniFile(storage.GetFile("launcher.ini").FullName)
                  .UseTypeParser(new DirectoryInfoParser())
+                 .UseTypeParser(new FileInfoParser())
                  .UseTypeParser(new AddonListParser())
                  .Build();
 
@@ -172,7 +177,6 @@ sealed class Program
         Config.RB_GPLAsyncCacheEnabled ??= true;
         Config.RB_HudType ??= RBHudType.None;
         Config.RB_DxvkHudCustom ??= "1";
-        Config.RB_MangoHudCustomFile ??= "";
         Config.RB_MangoHudCustomString ??= Dxvk.MANGOHUD_DEFAULT_STRING;
         Config.RB_DxvkFrameRate ??= 0;
         Config.RB_UseVulkanWineD3D ??= false;
@@ -181,17 +185,15 @@ sealed class Program
         Config.RB_MangoHudArguments ??= "";
         Config.RB_GamescopeEnabled ??= false;
         Config.RB_GamescopeArguments ??= "";
+        Config.RB_ProtonLoggingEnabled ??= false;
 
         // RB-patched App launcher
-        Config.RB_App1 ??= "";
         Config.RB_App1Enabled ??= false;
         Config.RB_App1Args ??= "";
         Config.RB_App1WineD3D ??= false;
-        Config.RB_App2 ??= "";
         Config.RB_App2Enabled ??= false;
         Config.RB_App2Args ??= "";
         Config.RB_App2WineD3D ??= false;
-        Config.RB_App3 ??= "";
         Config.RB_App3Enabled ??= false;
         Config.RB_App3Args ??= "";
         Config.RB_App3WineD3D ??= false;
@@ -267,7 +269,7 @@ sealed class Program
         {
             if (CoreEnvironmentSettings.ClearSettings) ClearSettings();
             if (CoreEnvironmentSettings.ClearPrefix) ClearPrefix();
-            if (CoreEnvironmentSettings.ClearPlugins) ClearPlugins();
+            if (CoreEnvironmentSettings.ClearPlugins) ClearInstalledPlugins();
             if (CoreEnvironmentSettings.ClearDalamud) ClearDalamud();
             if (CoreEnvironmentSettings.ClearTools) ClearTools();
             if (CoreEnvironmentSettings.ClearLogs) ClearLogs(true);
@@ -467,14 +469,14 @@ sealed class Program
         var gplcache = Config.RB_DxvkVersion.Contains("gplasync") && Config.RB_GPLAsyncCacheEnabled == true;
         var paths = new XLCorePaths(winePrefix, storage.Root, Config.GamePath, Config.GameConfigPath, WineManager.SteamFolder);
         var useUmu = Config.RB_UmuLauncher != RBUmuLauncherType.Disabled;
-        var wineSettings = new WineSettings(wineRelease, useUmu ? WineManager.Runtime : null, Config.WineDLLOverrides ?? "", paths, Config.WineDebugVars, wineLogFile, Config.RB_WineSync ?? RBWineSyncType.FSync, Config.WaylandEnabled ?? false);
+        var wineSettings = new WineSettings(wineRelease, useUmu ? WineManager.Runtime : null, Config.WineDLLOverrides ?? "", paths, Config.WineDebugVars, wineLogFile, Config.RB_WineSync ?? RBWineSyncType.FSync, Config.WaylandEnabled ?? false, Config.RB_ProtonLoggingEnabled ?? false, Config.RB_ProtonLoggingVerbose ?? false);
         var customHud = Config.RB_HudType switch
         {
             RBHudType.None => "0",
             RBHudType.Fps => "fps",
             RBHudType.Full => "full",
             RBHudType.Custom => Config.RB_DxvkHudCustom ?? "1",
-            RBHudType.MHCustomFile => Config.RB_MangoHudCustomFile ?? "",
+            RBHudType.MHCustomFile => Config.RB_MangoHudCustomFile?.FullName ?? "",
             RBHudType.MHCustomString => Config.RB_MangoHudCustomString ?? "",
             RBHudType.MHDefault => "",
             RBHudType.MHFull => "full",
@@ -608,11 +610,10 @@ sealed class Program
         }
     }
 
-    public static void ClearPlugins()
+    public static void ClearInstalledPlugins()
     {
         storage.GetFolder("installedPlugins").Delete(true);
         storage.GetFolder("installedPlugins");
-        if (storage.GetFile("dalamudConfig.json").Exists) storage.GetFile("dalamudConfig.json").Delete();
     }
 
     public static void ClearTools(bool tsbutton = false)
@@ -653,7 +654,7 @@ sealed class Program
     {
         ClearSettings(tsbutton);
         ClearPrefix();
-        ClearPlugins();
+        ClearInstalledPlugins();
         ClearDalamud(tsbutton);
         ClearTools(tsbutton);
         ClearLogs(true);
@@ -673,10 +674,11 @@ sealed class Program
 
         // RB-specific paths
         Config.RB_WineBinaryPath = StorageHelper.FixConfigPath(Config.RB_WineBinaryPath);
-        Config.RB_MangoHudCustomFile = StorageHelper.FixConfigPath(Config.RB_MangoHudCustomFile);
-        Config.RB_App1 = StorageHelper.FixConfigPath(Config.RB_App1);
-        Config.RB_App2 = StorageHelper.FixConfigPath(Config.RB_App2);
-        Config.RB_App3 = StorageHelper.FixConfigPath(Config.RB_App3);
+        static FileInfo? FixFile(FileInfo? f) => f is null ? null : new FileInfo(StorageHelper.FixConfigPath(f.FullName));
+        Config.RB_MangoHudCustomFile = FixFile(Config.RB_MangoHudCustomFile);
+        Config.RB_App1 = FixFile(Config.RB_App1);
+        Config.RB_App2 = FixFile(Config.RB_App2);
+        Config.RB_App3 = FixFile(Config.RB_App3);
     }
 
     public static void ResetUIDCache(bool tsbutton = false) => launcherApp.UniqueIdCache.Reset();

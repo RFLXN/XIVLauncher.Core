@@ -175,6 +175,7 @@ public class CompatibilityTools
                     umuDirectory.Delete(true);
                     umuDirectory.Create();
                     Log.Information($"[UMU] umu-run is not in $PATH, downloading {Settings.UmuLauncher.DownloadUrl} to {umuDirectory.FullName}");
+                    // Download the runtime to the parent folder of umuDirectory, since it will create a folder called "umu" inside it. 
                     await Runtime.DownloadRuntime(httpClient, umuDirectory.Parent, Settings.UmuLauncher.DownloadUrl).ConfigureAwait(false);
                     File.WriteAllText(Path.Combine(umuDirectory.FullName, "version"), webVersion);
                 }  
@@ -232,13 +233,6 @@ public class CompatibilityTools
 
     public void EnsurePrefix()
     {
-        // There are too many versions of lsteamclient floating around. Always delete before ensuring prefix to prevent crashes.
-        var lsteamclient = new FileInfo(Path.Combine(Settings.Prefix.FullName, "drive_c", "windows", "system32", "lsteamclient.dll"));
-        if (lsteamclient.Exists)
-        {
-            lsteamclient.Delete();
-            Log.Verbose("Using custom wine or non-lsteamclient wine. Deleting lsteamclient.dll from prefix.");
-        }
         var verb = "runinprefix";
         // For proton, if the prefix hasn't been initialized, we need to use "proton run" instead of "proton runinprefix"
         // That will generate these files.
@@ -249,7 +243,26 @@ public class CompatibilityTools
         {
             verb = "run";
         }
+        if (Directory.Exists(Path.Combine(Settings.Prefix.FullName, "drive_c", "windows", "system32")))
+        {
+            // There are too many versions of lsteamclient floating around.
+            var lscfix = Settings.LsteamclientFix();
+            if (lscfix is null)
+            {
+                Log.Information("[WINE] lsteamclient.dll versions in " + (Settings.IsProton ? "proton" : "wine") + " and prefix are the same.");
+            }
+            else if (lscfix == true)
+            {
+                Log.Information("[WINE] Installing lsteamclient.dll from " + (Settings.IsProton ? "proton" : "wine") + " to prefix.");
+            }
+            else
+            {
+                Log.Information("[WINE] lsteamclient.dll is not present in this release of wine. Deleting (if present).");
+            }
+        }
         RunWithoutRuntime("cmd /c dir %userprofile%/Documents > nul", verb, false).WaitForExit();
+        
+
     }
 
     public Process RunWithoutRuntime(string command, string verb = "runinprefix", bool redirect = true)
@@ -276,6 +289,20 @@ public class CompatibilityTools
 
     public Process RunTheGame(string command, string workingDirectory = "", IDictionary<string, string> environment = null, bool redirectOutput = false, bool writeLog = false, bool wineD3D = false)
     {
+        // Proton Logging
+        environment ??= new Dictionary<string, string>();
+        if (Settings.IsProton && Settings.ProtonLoggingOn)
+        {
+            Log.Information("[WINE] [Proton Logging] Logging Enabled. Check steam-*.log for output");
+            environment["PROTON_LOG"] = "1";
+            environment["PROTON_LOG_DIR"] = Path.Combine(storageDirectory.FullName, "logs");
+            if (Settings.ProtonLoggingVerbose)
+            {
+                environment["WINEDEBUG"] = "+timestamp,+pid,+tid,+seh,+unwind,+threadname,+debugstr,+loaddll,+mscoree";
+                Log.Information("[WINE] [Proton Logging] Verbose Logging Enabled.");
+            }
+        }
+
         var leadProcess = "";
         var extraArgs = "";
         var first = true;
@@ -376,7 +403,7 @@ public class CompatibilityTools
                 wineEnvironmentVariables.Add("PROTON_DISABLE_NVAPI", "1");
         }
 
-        if (!string.IsNullOrEmpty(Settings.DebugVars))
+        if (!string.IsNullOrEmpty(Settings.DebugVars) && !(environment?.ContainsKey("WINEDEBUG") ?? false))
         {
             wineEnvironmentVariables.Add("WINEDEBUG", Settings.DebugVars);
         }
@@ -463,6 +490,7 @@ public class CompatibilityTools
         var wineDbg = RunInPrefix("winedbg --command \"info proc\"", redirectOutput: true);
         var output = wineDbg.StandardOutput.ReadToEnd();
         var matchingLines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(l => l.Contains(executableName));
+        Log.Verbose($"[WINE] Found {executableName} with process ids: {string.Join(", ", matchingLines.Select(l => int.Parse(l.Substring(1, 8), System.Globalization.NumberStyles.HexNumber)))}");
         return matchingLines.Select(l => int.Parse(l.Substring(1, 8), System.Globalization.NumberStyles.HexNumber)).ToArray();
     }
 
@@ -471,23 +499,24 @@ public class CompatibilityTools
         return GetProcessIds(executableName).FirstOrDefault();
     }
 
-    public Int32 GetUnixProcessId(Int32 winePid)
+    public Int32 GetUnixProcessId(Int32 winePid, string? executableName = null)
     {
-        if (Settings.IsProton && !Settings.WineRelease.Name.Contains("XIV"))
+        if (Settings.IsProton && !Settings.WineRelease.Name.ToLowerInvariant().Contains("xiv-"))
         {
-            var processName = GetProcessName(winePid);
+            var processName = executableName ?? GetProcessName(winePid);
             return GetUnixProcessIdByName(processName);
         }
         var wineDbg = RunInPrefix("winedbg --command \"info procmap\"", redirectOutput: true);
         var output = wineDbg.StandardOutput.ReadToEnd();
         if (output.Contains("syntax error\n") || output.Contains("Exception c0000005")) // valve wine changed the error message
         {
-            var processName = GetProcessName(winePid);
+            var processName = executableName ?? GetProcessName(winePid);
             return GetUnixProcessIdByName(processName);
         }
         var matchingLines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Where(
             l => int.Parse(l.Substring(1, 8), System.Globalization.NumberStyles.HexNumber) == winePid);
         var unixPids = matchingLines.Select(l => int.Parse(l.Substring(10, 8), System.Globalization.NumberStyles.HexNumber)).ToArray();
+        Log.Verbose($"[WINE] Found {unixPids.Length} unix process ids for wine pid {winePid}: {string.Join(", ", unixPids)}");
         return unixPids.FirstOrDefault();
     }
 
@@ -498,10 +527,11 @@ public class CompatibilityTools
         var matchingLines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Skip(1).Where(
             l => int.Parse(l.Substring(1, 8), System.Globalization.NumberStyles.HexNumber) == winePid);
         var processNames = matchingLines.Select(l => l.Substring(20).Trim('\'')).ToArray();
+        Log.Verbose($"[WINE] Found process names for wine pid {winePid}: {string.Join(", ", processNames)}");
         return processNames.FirstOrDefault();
     }
 
-    private Int32 GetUnixProcessIdByName(string executableName)
+    public Int32 GetUnixProcessIdByName(string executableName)
     {
         int closest = 0;
         int early = 0;
@@ -524,7 +554,7 @@ public class CompatibilityTools
         }
         // Deal with rare edge-case where pid rollover causes the ffxiv pid to be lower than XLCore's.
         if (closest == 0 && early != 0) closest = early;
-        if (closest != 0) Log.Information($"Process for {executableName} found using fallback method: {closest}. XLCore pid: {currentProcess.Id}");
+        if (closest != 0) Log.Verbose($"[WINE] Process for {executableName} found using fallback method: {closest}. XLCore pid: {currentProcess.Id}");
         return closest;
     }
 
@@ -533,6 +563,7 @@ public class CompatibilityTools
         var launchArguments = $"winepath --windows \"{unixPath}\"";
         var winePath = RunWithoutRuntime(launchArguments);
         var output = winePath.StandardOutput.ReadToEnd();
+        Log.Verbose($"[WINE] UnixToWinePath: {unixPath} -> {output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault()}");
         return output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
     }
 
@@ -541,6 +572,7 @@ public class CompatibilityTools
         var args = $"reg add \"{key}\" /v \"{value}\" /d \"{data}\" /f";
         var wineProcess = RunWithoutRuntime(args);
         wineProcess.WaitForExit();
+        Log.Verbose($"[WINE] Registry key added: {key}\\{value} = {data}");
     }
 
     public void Kill()

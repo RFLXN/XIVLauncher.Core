@@ -24,7 +24,7 @@
 }:
 
 let
-  version = "1.4.0.8";
+  version = "1.4.0.13";
   rev = "rb-v${version}";
   dotnet-sdk = dotnetCorePackages.combinePackages [
     dotnetCorePackages.sdk_10_0

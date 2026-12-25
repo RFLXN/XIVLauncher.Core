@@ -10,24 +10,25 @@ namespace XIVLauncher.Core.Components.SettingsPage;
 
 public class SettingsPage : Page
 {
-    private readonly SettingsTab[] tabs =
-    {
-        new SettingsTabGame(),
-        new SettingsTabPatching(),
-        new SettingsTabWine(),
-        new SettingsTabDxvk(),
-        new SettingsTabDalamud(),
-        new SettingsTabApps(),
-        new SettingsTabAbout(),
-        new SettingsTabDebug(),
-        new SettingsTabTroubleshooting(),
-    };
+    private readonly SettingsTab[] tabs;
 
     private string searchInput = string.Empty;
 
     public SettingsPage(LauncherApp app)
         : base(app)
     {
+        this.tabs = new SettingsTab[]
+        {
+            new SettingsTabGame(app),
+            new SettingsTabPatching(app),
+            new SettingsTabWine(app),
+            new SettingsTabDxvk(app),
+            new SettingsTabDalamud(app),
+            new SettingsTabApps(app),
+            new SettingsTabAbout(app),
+            new SettingsTabDebug(app),
+            new SettingsTabTroubleshooting(app),
+        };
     }
 
     public override void OnShow()
@@ -44,6 +45,8 @@ public class SettingsPage : Page
 
     public override void Draw()
     {
+        ImGui.BeginDisabled(Program.SDLFilePickerOpen);
+
         if (ImGui.BeginTabBar("###settingsTabs"))
         {
             if (string.IsNullOrEmpty(this.searchInput))
@@ -158,5 +161,7 @@ public class SettingsPage : Page
         ImGui.InputTextWithHint("###searchInput", Strings.SearchForSettings, ref this.searchInput, 100);
 
         base.Draw();
+
+        ImGui.EndDisabled();
     }
 }

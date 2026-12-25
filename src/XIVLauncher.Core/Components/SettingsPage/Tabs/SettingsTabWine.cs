@@ -21,7 +21,8 @@ public class SettingsTabWine : SettingsTab
 
     private SettingsEntry<string> wineCustomBinaryPath;
 
-    public SettingsTabWine()
+    public SettingsTabWine(LauncherApp app)
+        : base(app)
     {
         Entries = new SettingsEntry[]
         {
@@ -96,6 +97,16 @@ public class SettingsTabWine : SettingsTab
             new SettingsEntry<bool>(Strings.WaylandSetting, Strings.WaylandSettingDescription, () => Program.Config.WaylandEnabled ?? false, b => Program.Config.WaylandEnabled = b)
             {
                 CheckVisibility = () => RuntimeInformation.IsOSPlatform(OSPlatform.Linux),
+            },
+
+            new SettingsEntry<bool>(Strings.ProtonLoggingSetting, Strings.ProtonLoggingSettingDescription, () => Program.Config.RB_ProtonLoggingEnabled ?? false, b => Program.Config.RB_ProtonLoggingEnabled = b)
+            {
+                CheckVisibility = () => startupTypeSetting.Value == RBWineStartupType.Proton || (startupTypeSetting.Value == RBWineStartupType.Custom && WineSettings.IsValidProtonBinaryPath(wineCustomBinaryPath.Value)),
+            },
+
+            new SettingsEntry<bool>(Strings.ProtonLoggingVerboseSetting, Strings.ProtonLoggingVerboseSettingDescription, () => Program.Config.RB_ProtonLoggingVerbose ?? false, b => Program.Config.RB_ProtonLoggingVerbose = b)
+            {
+                CheckVisibility = () => startupTypeSetting.Value == RBWineStartupType.Proton || (startupTypeSetting.Value == RBWineStartupType.Custom && WineSettings.IsValidProtonBinaryPath(wineCustomBinaryPath.Value)),
             },
 
             new SettingsEntry<string>(Strings.WineDebugAdditionalVarSetting, Strings.WineDebugAdditionalVarSettingDescription, () => Program.Config.WineDebugVars ?? string.Empty, s => Program.Config.WineDebugVars = s),

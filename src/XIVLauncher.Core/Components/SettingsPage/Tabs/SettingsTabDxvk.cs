@@ -17,7 +17,8 @@ public class SettingsTabDxvk : SettingsTab
 
     private SettingsEntry<bool> protonDxvkSetting;
 
-    public SettingsTabDxvk()
+    public SettingsTabDxvk(LauncherApp app)
+        : base(app)
     {
         Entries = new SettingsEntry[]
         {
@@ -57,7 +58,7 @@ public class SettingsTabDxvk : SettingsTab
                 CheckVisibility = () => protonDxvkSetting.Value == false
             },
 
-            new NumericSettingsEntry(Strings.FrameRateSetting, Strings.FrameRateSettingDescription, () => Program.Config.RB_DxvkFrameRate ?? 0, i => Program.Config.RB_DxvkFrameRate = i, 0, 1000)
+            new NumericSettingsEntry(Strings.FrameRateSetting, Strings.FrameRateSettingDescription, () => Program.Config.RB_DxvkFrameRate ?? 0, i => Program.Config.RB_DxvkFrameRate = i, 0, 1000, 0)
             {
                 CheckValidity = i =>
                 {
@@ -89,11 +90,11 @@ public class SettingsTabDxvk : SettingsTab
 
             new SettingsEntry<string>(Strings.MangoHudStringSetting, Strings.MangoHudStringSettingDescription, () => Program.Config.RB_MangoHudCustomString ?? "", s => Program.Config.RB_MangoHudCustomString = s),
 
-            new SettingsEntry<string>(Strings.MangoHudFileSetting, Strings.MangoHudFileSettingDescription, () => Program.Config.RB_MangoHudCustomFile ?? "", s => Program.Config.RB_MangoHudCustomFile = s)
+            new SettingsEntry<FileInfo>(Strings.MangoHudFileSetting, Strings.MangoHudFileSettingDescription, () => Program.Config.RB_MangoHudCustomFile, s => Program.Config.RB_MangoHudCustomFile = s)
             {
                 CheckWarning = s =>
                 {                   
-                    if (!File.Exists(s))
+                    if (s is not null && !File.Exists(s.FullName))
                         return Strings.MangoHudFileNotFound;
                     return null;
                 }

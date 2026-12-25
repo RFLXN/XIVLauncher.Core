@@ -1,10 +1,11 @@
-**1.4.0.8**
-- Fix: Install umu-launcher to the correct path. It broke at some point during the XDG migration, and was installing to a subdirectory.
-- Fix: Added an xdg-open wrapper to the AppImage, so links should now properly open.
-
-**1.4.0.7**
-- Fix: Make Config.GameConfigPath point to GameConfigPath instead of GamePath
-
-**1.4.0.6**
-- Paths in launcher.ini will be modified from ~/.xlcore or XDG_DATA_HOME/xlcore to XDG_DATA_HOME/dev.goats.xivlauncher if storage has been moved
-
+** 1.4.0.13 **
+- Add: Native SDL3 folder and file pickers. Browse buttons in settings entries now open the OS-native picker; the launcher UI is disabled while a picker is open. Browse buttons use FontAwesome folder/file glyphs instead of text.
+- Add: `SettingsEntry<FileInfo>` type, backed by a new `FileInfoParser` for ini persistence.
+- Add: Reusable Ok/Cancel confirm dialog. Wired to all Troubleshooting buttons (Clear Wine Prefix, Clear Compat Tools, Clear Dalamud, Clear Installed Plugins, Clear Logs, Reset Settings, Reset All) and the TS pack button. Cancel aborts the action.
+- Change: Clear Dalamud no longer deletes installed plugins; new Clear Installed Plugins button/function added for that, with labels noting plugins/settings are not touched.
+- Change: `RB_App1`-`RB_App3` and `RB_MangoHudCustomFile` settings are now `FileInfo` values, with null-safe handling, Browse pickers, and cleaned ini defaults.
+- Localization: new file dialog strings (browse, all-files, search/labels, Ok/Cancel, tooltips, permission error), Confirm dialog strings, and Clear Installed Plugins keys added to all language files; real translations for es/fr/hu/ko/zh, English stubs elsewhere. Hungarian needs a native-speaker check.
+- Fix: `PROTON_NO_D7VK=1` is set to fix the GE-Proton 11-14 Dalamud crash.
+- Fix (upstream merge): avoid unnecessary `winedbg` calls when resolving the game PID (proton).
+- Add: Paste button in the entry page.
+- Change: removed "experimental" warning from the Discord RPC option.

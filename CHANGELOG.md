@@ -1,5 +1,41 @@
 # Changelog
+### Sun Nov 29 2026 Rankyn Bass <rankyn@proton.me>
+1.4.0.13 (unreleased)
+- Add: Native SDL3 folder and file pickers. Browse buttons in settings entries now open the OS-native picker; the launcher UI is disabled while a picker is open. Browse buttons use FontAwesome folder/file glyphs instead of text.
+- Add: `SettingsEntry<FileInfo>` type, backed by a new `FileInfoParser` for ini persistence.
+- Add: Reusable Ok/Cancel confirm dialog. Wired to all Troubleshooting buttons (Clear Wine Prefix, Clear Compat Tools, Clear Dalamud, Clear Installed Plugins, Clear Logs, Reset Settings, Reset All) and the TS pack button. Cancel aborts the action.
+- Change: Clear Dalamud no longer deletes installed plugins; new Clear Installed Plugins button/function added for that, with labels noting plugins/settings are not touched.
+- Change: `RB_App1`-`RB_App3` and `RB_MangoHudCustomFile` settings are now `FileInfo` values, with null-safe handling, Browse pickers, and cleaned ini defaults.
+- Localization: new file dialog strings (browse, all-files, search/labels, Ok/Cancel, tooltips, permission error), Confirm dialog strings, and Clear Installed Plugins keys added to all language files; real translations for es/fr/hu/ko/zh, English stubs elsewhere. Hungarian needs a native-speaker check.
+- Fix: `PROTON_NO_D7VK=1` is set to fix the GE-Proton 11-14 Dalamud crash.
+- Fix (upstream merge): avoid unnecessary `winedbg` calls when resolving the game PID (proton).
+- Add: Paste button in the entry page.
+- Change: removed "experimental" warning from the Discord RPC option.
+
+### Sat Sep 05 2026 Rankyn Bass <rankyn@proton.me>
+1.4.0.12
+- Fix: Internal Dalamud Error when launching with umu-launcher and native/appimage/flatpak. XLM was unaffected, as well as anyone using bazzite, because umu-launcher relies on an environment variable set by steam automatically, which bazzite also happens to set. This is why I missed it in testing. Distroboxes launched from bazzite still had the env var set, even if they were non-fedora distros.
+
+### Mon Aug 31 2026 Rankyn Bass <rankyn@proton.me>
+1.4.0.11
+- Fix: Crash on exit bug with some versions of proton 11. The launcher was deleting lsteamclient to fix another bug, and relying on proton to regenerate the file. It was not doing so. Created a fix which checks for lsteamclient in the prefix, and creates/fixes symlink from proton/wine to the prefix, or deletes it if not present in wine release.
+- Fix: NumericSettingsEntry was showing double input boxes due launcher changes made in the Discord patch,
+
+### Tue Aug 25 2026 Rankyn Bass <rankyn@proton.me>
+1.4.0.10
+- Fix: Allow use of `PROTON_LOG=1`. `PROTON_LOG_DIR` will not work; logs will be in the xlcore log folder with all the other logs. wine.log will be empty when using proton logging. Multiboxing with proton logging enabled may not work. I cannot fix this! The normal launcher detection routine relies on reading stdout, which gets redirected by proton logging. The fallback routine I used just searches for an "ffxiv_dx11.exe" process, and may not select the correct one if there are multiple.
+- Add: Options within Wine tab to enable Proton logging and verbose Proton logging. Non-verbose logging will use the WINEDEBUG vars, while verbose logging will use `+timestamp,+pid,+tid,+seh,+unwind,+threadname,+debugstr,+loaddll,+mscoree`. Enabling Proton Logging is the same as adding `PROTON_LOG=1` as an environment variable.
+- Cleaned up a few of the launcher.log messages, and shuffled others to verbose logging where they belonged.
+- Add: Support for Discord Rich Presence wine/linux bridge. This fixes the Discord Rich Presence plugin when using wine/proton versions that don't support unix sockets (notably most proton 10 releases). Currently requires a custom dev version of the plugin.
+
+### Sun Jul 12 2026 Rankyn Bass <rankyn@proton.me>
+1.4.0.9
+- Fix: There was a potential for a crash if the downloaded list had invalid values for the defaults. Now the first item in each list will be chosen if the default gets accidentally broken
+- Fix: Updated the default lists for `XL_IGNORE_LISTS=1` or for launching without access to github.
+- Fix: nvapi folder is now enumerated like all the others (except umu).
+
 ### Wed Jun 24 2026 Rankyn Bass <rankyn@proton.me>
+1.4.0.8
 - Fix: Install umu-launcher to the correct path. It broke at some point during the XDG migration, and was installing to a subdirectory.
 - Fix: Added an xdg-open wrapper to the AppImage, so links should now properly open.
 

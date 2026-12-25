@@ -387,6 +387,12 @@ namespace XIVLauncher.Core.Resources.Localization {
             }
         }
         
+        internal static string TSPackCreated {
+            get {
+                return ResourceManager.GetString("TSPackCreated", resourceCulture);
+            }
+        }
+        
         internal static string ResetAllTroubleshootingButton {
             get {
                 return ResourceManager.GetString("ResetAllTroubleshootingButton", resourceCulture);
@@ -528,6 +534,18 @@ namespace XIVLauncher.Core.Resources.Localization {
         internal static string GameDPIAwarenessSettingDescription {
             get {
                 return ResourceManager.GetString("GameDPIAwarenessSettingDescription", resourceCulture);
+            }
+        }
+        
+        internal static string UseDiscordRPCBridgeSetting {
+            get {
+                return ResourceManager.GetString("UseDiscordRPCBridgeSetting", resourceCulture);
+            }
+        }
+        
+        internal static string UseDiscordRPCBridgeDescription {
+            get {
+                return ResourceManager.GetString("UseDiscordRPCBridgeDescription", resourceCulture);
             }
         }
         
@@ -921,6 +939,12 @@ namespace XIVLauncher.Core.Resources.Localization {
             }
         }
         
+        internal static string StartingRPC {
+            get {
+                return ResourceManager.GetString("StartingRPC", resourceCulture);
+            }
+        }
+        
         internal static string StartingGame {
             get {
                 return ResourceManager.GetString("StartingGame", resourceCulture);
@@ -1065,6 +1089,36 @@ namespace XIVLauncher.Core.Resources.Localization {
             }
         }
 
+        internal static string DiscordRPCUseCustomPortSetting {
+            get {
+                return ResourceManager.GetString("DiscordRPCUseCustomPortSetting", resourceCulture);
+            }
+        }
+        
+        internal static string DiscordRPCUseCustomPortDescription {
+            get {
+                return ResourceManager.GetString("DiscordRPCUseCustomPortDescription", resourceCulture);
+            }
+        }
+        
+        internal static string DiscordRPCCustomPortSetting {
+            get {
+                return ResourceManager.GetString("DiscordRPCCustomPortSetting", resourceCulture);
+            }
+        }
+        
+        internal static string DiscordRPCCustomPortDescription {
+            get {
+                return ResourceManager.GetString("DiscordRPCCustomPortDescription", resourceCulture);
+            }
+        }
+        
+        internal static string PortNumberMustBeBetween {
+            get {
+                return ResourceManager.GetString("PortNumberMustBeBetween", resourceCulture);
+            }
+        }
+
         /* RB-patched strings. */
         /* Game tab */
         internal static string ExtraWineDLLOverridesSetting {
@@ -1156,6 +1210,31 @@ namespace XIVLauncher.Core.Resources.Localization {
                 return ResourceManager.GetString("WaylandSettingDescription", resourceCulture);
             }
         }
+
+        internal static string ProtonLoggingSetting {
+            get {
+                return ResourceManager.GetString("ProtonLoggingSetting", resourceCulture);
+            }
+        }
+
+        internal static string ProtonLoggingSettingDescription {
+            get {
+                return ResourceManager.GetString("ProtonLoggingSettingDescription", resourceCulture);
+            }
+        }
+
+        internal static string ProtonLoggingVerboseSetting {
+            get {
+                return ResourceManager.GetString("ProtonLoggingVerboseSetting", resourceCulture);
+            }
+        }
+
+        internal static string ProtonLoggingVerboseSettingDescription {
+            get {
+                return ResourceManager.GetString("ProtonLoggingVerboseSettingDescription", resourceCulture);
+            }
+        }
+
 
         /* DXVK Tab */
         internal static string GPLAsyncSetting {
@@ -1384,6 +1463,78 @@ namespace XIVLauncher.Core.Resources.Localization {
         internal static string ClearNvngxTroubleshootingButton {
             get {
                 return ResourceManager.GetString("ClearNvngxTroubleshootingButton", resourceCulture);
+            }
+        }
+        
+        internal static string ConfirmClearWinePrefix {
+            get {
+                return ResourceManager.GetString("ConfirmClearWinePrefix", resourceCulture);
+            }
+        }
+        
+        internal static string ConfirmClearNvngx {
+            get {
+                return ResourceManager.GetString("ConfirmClearNvngx", resourceCulture);
+            }
+        }
+        
+        internal static string ConfirmClearCompatTools {
+            get {
+                return ResourceManager.GetString("ConfirmClearCompatTools", resourceCulture);
+            }
+        }
+        
+        internal static string ConfirmClearDalamud {
+            get {
+                return ResourceManager.GetString("ConfirmClearDalamud", resourceCulture);
+            }
+        }
+        
+        internal static string ConfirmClearLogs {
+            get {
+                return ResourceManager.GetString("ConfirmClearLogs", resourceCulture);
+            }
+        }
+        
+        internal static string ConfirmClearSettings {
+            get {
+                return ResourceManager.GetString("ConfirmClearSettings", resourceCulture);
+            }
+        }
+        
+        internal static string ConfirmClearEverything {
+            get {
+                return ResourceManager.GetString("ConfirmClearEverything", resourceCulture);
+            }
+        }
+        
+        internal static string ClearInstalledPluginsTroubleshootingButton {
+            get {
+                return ResourceManager.GetString("ClearInstalledPluginsTroubleshootingButton", resourceCulture);
+            }
+        }
+        
+        internal static string ClearInstalledPluginsTroubleshooting {
+            get {
+                return ResourceManager.GetString("ClearInstalledPluginsTroubleshooting", resourceCulture);
+            }
+        }
+        
+        internal static string ConfirmClearInstalledPlugins {
+            get {
+                return ResourceManager.GetString("ConfirmClearInstalledPlugins", resourceCulture);
+            }
+        }
+
+        internal static string FileDialogBrowse {
+            get {
+                return ResourceManager.GetString("FileDialogBrowse", resourceCulture);
+            }
+        }
+
+        internal static string FileDialogAllFilesLabel {
+            get {
+                return ResourceManager.GetString("FileDialogAllFilesLabel", resourceCulture);
             }
         }
     }

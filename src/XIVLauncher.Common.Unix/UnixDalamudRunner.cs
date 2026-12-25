@@ -19,6 +19,8 @@ public class UnixDalamudRunner : IDalamudRunner
 {
     private readonly CompatibilityTools compatibility;
     private readonly DirectoryInfo dotnetRuntime;
+    private readonly bool ProtonLogging;
+    private readonly bool ProtonLoggingVerbose;
 
     public UnixDalamudRunner(CompatibilityTools compatibility, DirectoryInfo dotnetRuntime)
     {
@@ -30,6 +32,7 @@ public class UnixDalamudRunner : IDalamudRunner
     {
         var gameExePath = "";
         var dotnetRuntimePath = "";
+        var ProtonLogging = compatibility.Settings.IsProton && compatibility.Settings.ProtonLoggingOn;
 
         Parallel.Invoke(
             () => { gameExePath = compatibility.UnixToWinePath(gameExe.FullName); },
@@ -85,13 +88,17 @@ public class UnixDalamudRunner : IDalamudRunner
 
         DalamudConsoleOutput dalamudConsoleOutput = null;
         int invalidJsonCount = 0;
-
+ 
         // Keep checking for valid json output, but only 5 times. If it's still erroring out at that point, give up.
         while (dalamudConsoleOutput == null && invalidJsonCount < 5)
         {
+            if (ProtonLogging)
+                break; // Don't wait for Dalamud output if we're logging proton, as it will be in the proton log instead
             var output = dalamudProcess.StandardOutput.ReadLine();
             if (output == null)
+            {
                 throw new DalamudRunnerException("An internal Dalamud error has occured");
+            }
             Console.WriteLine(output);
 
             try
@@ -103,6 +110,10 @@ public class UnixDalamudRunner : IDalamudRunner
                 Log.Warning(ex, $"Couldn't parse Dalamud output: {output}");
             }
             invalidJsonCount++;
+            if (invalidJsonCount > 5)
+            {
+                throw new DalamudRunnerException("Too many lines of errors from Dalamud. Try a different wine/proton version");
+            }
         }
 
         new Thread(() =>
@@ -116,9 +127,42 @@ public class UnixDalamudRunner : IDalamudRunner
 
         }).Start();
 
+        if (ProtonLogging)
+        {
+            try
+            {
+                Process gameProcess;
+
+                int counter = 0;
+                var ffxivPid = compatibility.GetUnixProcessIdByName(gameExe.Name);
+                Log.Information($"[WINE][Proton Logging] Starting check for {gameExe.Name}");
+                while (ffxivPid == 0 && counter < 300) // After 30 seconds (300 * 100 ms), assume something went wrong and end the loop.
+                {
+                    ffxivPid = compatibility.GetUnixProcessIdByName(gameExe.Name);
+                    counter++;
+                    Thread.Sleep(100);
+                }
+                if (ffxivPid == 0)
+                {
+                    Log.Error($"[WINE][Proton Logging] Could not find unix process id for {gameExe.Name}");
+                    return null;
+                }
+
+                gameProcess = Process.GetProcessById(ffxivPid);
+                Log.Information($"[WINE][Proton Logging] It took about {((decimal)counter / 10)} seconds to find the unix pid for {gameExe.Name}");
+                Log.Information($"[WINE][Proton Logging] Got game process handle {gameProcess.Handle} with Unix pid {gameProcess.Id}");
+                return gameProcess;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, $"Could not retrieve game Process information");
+                return null;
+            }
+        }
+
         try
         {
-            var unixPid = compatibility.GetUnixProcessId(dalamudConsoleOutput.Pid);
+            var unixPid = compatibility.GetUnixProcessId(dalamudConsoleOutput.Pid, gameExe.Name);
 
             if (unixPid == 0)
             {

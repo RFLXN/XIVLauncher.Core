@@ -27,6 +27,8 @@ namespace XIVLauncher.Core.Components.MainPage;
 
 public class MainPage : Page
 {
+    private UnixDiscordRpcRunner? rpcRunner;
+    
     private readonly LoginFrame loginFrame;
     private readonly NewsFrame newsFrame;
     private readonly ActionButtons actionButtons;
@@ -546,6 +548,9 @@ public class MainPage : Page
                 break;
 
             case PlatformID.Unix:
+                var protonLoggingOn = (Program.Config.RB_ProtonLoggingEnabled == true && 
+                                      (Program.Config.RB_WineStartupType == RBWineStartupType.Proton ||
+                                      (Program.Config.RB_WineStartupType == RBWineStartupType.Custom && WineSettings.IsValidProtonBinaryPath(Program.Config.RB_WineBinaryPath))));
                 dalamudRunner = new UnixDalamudRunner(Program.CompatibilityTools, Program.DotnetRuntime);
                 dalamudCompatCheck = new UnixDalamudCompatibilityCheck();
                 break;
@@ -671,6 +676,13 @@ public class MainPage : Page
             }
         }
 
+        var protonLogging = Environment.GetEnvironmentVariable("PROTON_LOG");
+        if (!string.IsNullOrEmpty(protonLogging))
+        {
+            Program.CompatibilityTools.Settings.EnableProtonLogging(protonLogging == "1");
+            Environment.SetEnvironmentVariable("PROTON_LOG", null); // unset PROTON_LOG, as we handle that separately
+        }
+
         if (Environment.OSVersion.Platform == PlatformID.Win32NT)
         {
             runner = new WindowsGameRunner(dalamudLauncher, dalamudOk);
@@ -716,11 +728,11 @@ public class MainPage : Page
             {
                 isFailed = t.IsFaulted || t.IsCanceled;
 
-                if (isFailed)
-                    Log.Error(t.Exception, "Couldn't ensure compatibility tool");
+                    if (isFailed)
+                        Log.Error(t.Exception, "Couldn't ensure compatibility tool");
 
-                signal.Set();
-            });
+                    signal.Set();
+                });
 
             App.StartLoading(Strings.PreparingForCompatTool, Strings.PleaseBePatient);
             signal.WaitOne();
@@ -729,12 +741,44 @@ public class MainPage : Page
             if (isFailed)
                 return null!;
 
-            if (App.Settings.RB_App1Enabled.Value && !string.IsNullOrWhiteSpace(App.Settings.RB_App1))
-                Program.CompatibilityTools.RunInPrefix("\"" + App.Settings.RB_App1 + "\"" + App.Settings.RB_App1Args, wineD3D: App.Settings.RB_App1WineD3D.Value);
-            if (App.Settings.RB_App2Enabled.Value && !string.IsNullOrWhiteSpace(App.Settings.RB_App2))
-                Program.CompatibilityTools.RunInPrefix("\"" + App.Settings.RB_App2 + "\"" + App.Settings.RB_App2Args, wineD3D: App.Settings.RB_App2WineD3D.Value);
-            if (App.Settings.RB_App3Enabled.Value && !string.IsNullOrWhiteSpace(App.Settings.RB_App3))
-                Program.CompatibilityTools.RunInPrefix("\"" + App.Settings.RB_App3 + "\"" + App.Settings.RB_App3Args, wineD3D: App.Settings.RB_App3WineD3D.Value);
+            if (App.Settings.RB_App1Enabled.Value && App.Settings.RB_App1 is not null)
+                Program.CompatibilityTools.RunInPrefix("\"" + App.Settings.RB_App1.FullName + "\"" + App.Settings.RB_App1Args, wineD3D: App.Settings.RB_App1WineD3D.Value);
+            if (App.Settings.RB_App2Enabled.Value && App.Settings.RB_App2 is not null)
+                Program.CompatibilityTools.RunInPrefix("\"" + App.Settings.RB_App2.FullName + "\"" + App.Settings.RB_App2Args, wineD3D: App.Settings.RB_App2WineD3D.Value);
+            if (App.Settings.RB_App3Enabled.Value && App.Settings.RB_App3 is not null)
+                Program.CompatibilityTools.RunInPrefix("\"" + App.Settings.RB_App3.FullName + "\"" + App.Settings.RB_App3Args, wineD3D: App.Settings.RB_App3WineD3D.Value);
+                
+            // Start RPC bridge
+            if (App.Settings.UseDiscordRpcBridge ?? false)
+            {
+                var rpcSignal = new ManualResetEvent(false);
+                isFailed = false;
+                
+                var rpcTask = Task.Run(
+                    () =>
+                    {
+                        this.rpcRunner = App.Settings.DiscordRpcUseCustomPort ?? false
+                                             ? new UnixDiscordRpcRunner(App.Settings.DiscordRpcCustomPort)
+                                             : new UnixDiscordRpcRunner();
+                        this.rpcRunner.StartRpcBridge();
+                    }).ContinueWith(
+                    t =>
+                    {
+                        isFailed = t.IsFaulted || t.IsCanceled;
+
+                        if (isFailed)
+                            Log.Error(t.Exception, "Couldn't start Discord RPC Bridge");
+
+                        rpcSignal.Set();
+                    });
+                
+                App.StartLoading(Strings.StartingRPC, Strings.PleaseBePatient);
+                rpcSignal.WaitOne();
+                rpcSignal.Dispose();
+
+                if (isFailed)
+                    return null!;
+            }
 
             App.StartLoading(Strings.StartingGame, Strings.HaveFun);
 
@@ -807,7 +851,10 @@ public class MainPage : Page
         await Task.Run(() => launchedProcess!.WaitForExit()).ConfigureAwait(false);
 
         Log.Verbose("Game has exited");
-
+        
+        if (this.rpcRunner != null)
+            await this.rpcRunner.StopRpcBridge().ConfigureAwait(false);
+        
         if (addonMgr.IsRunning)
             addonMgr.StopAddons();
 

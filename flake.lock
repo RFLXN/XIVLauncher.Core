@@ -2,11 +2,11 @@
   "nodes": {
     "nixpkgs": {
       "locked": {
-        "lastModified": 1783522502,
-        "narHash": "sha256-iffAls3iaNTyJC2faYcUXSI+Gp02cDjYl+MygxKl2GI=",
+        "lastModified": 1797460341,
+        "narHash": "sha256-NxW4dvb9hbBje56jymYsBWiG0ychvcbDJknuLDnO7zE=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "0bb7ec54c8483066ec9d7720e780a5caa71f8612",
+        "rev": "23bf3288d87fd6d46b0f2ef6e7050b770839f5d6",
         "type": "github"
       },
       "original": {
@@ -25,11 +25,11 @@
     "xivlauncher-rb-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1782335894,
-        "narHash": "sha256-hZCuxGdaH+UuYK+pARocBDggE+pQ0WNJWfw+M96LFhY=",
+        "lastModified": 1795985420,
+        "narHash": "sha256-G7rvh4ZHzJjN4KA2MYbWSNqeFfR4fMpA65kC1VchE6k=",
         "ref": "RB-patched",
-        "rev": "cafb8186688ba4deb8736163abc1374533e1fdea",
-        "revCount": 676,
+        "rev": "da3435f7080adc28fc8bc8eb12a94a6776f868c7",
+        "revCount": 729,
         "submodules": true,
         "type": "git",
         "url": "https://github.com/rankynbass/XIVLauncher.Core.git"

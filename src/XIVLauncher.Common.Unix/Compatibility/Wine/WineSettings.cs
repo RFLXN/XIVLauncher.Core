@@ -23,6 +23,8 @@ public class WineSettings
     public FileInfo LogFile { get; }
     public DirectoryInfo Prefix { get; }
     public XLCorePaths Paths { get; }
+    private FileInfo sourceLsc;
+    private FileInfo prefixLsc;
 
     public bool IsProton => WineRelease.IsProton;
     public bool IsUsingUmu => (UmuLauncher != null) && IsProton;
@@ -30,9 +32,15 @@ public class WineSettings
     public string WinePath { get; private set; }
     public string WineServerPath { get; private set; }
 
+    private bool protonLogging = false;
+    public bool ProtonLoggingOn => IsProton && protonLogging;
+
+    private bool protonLoggingVerbose = false;
+    public bool ProtonLoggingVerbose => IsProton && protonLoggingVerbose;
+
     public Dictionary<string, string> EnvVars { get; private set; }
 
-    public WineSettings(IWineRelease wineRelease, IToolRelease umuLauncher, string dlloverrides, XLCorePaths paths, string debugVars, FileInfo logFile, RBWineSyncType wineSync, bool waylandOn)
+    public WineSettings(IWineRelease wineRelease, IToolRelease umuLauncher, string dlloverrides, XLCorePaths paths, string debugVars, FileInfo logFile, RBWineSyncType wineSync, bool waylandOn, bool protonLogging, bool protonLoggingVerbose)
     {
         this.WineRelease = wineRelease;
         if (wineRelease.IsProton)
@@ -41,6 +49,10 @@ public class WineSettings
             this.WinePath = Path.Combine(parentPath, "proton");
             this.WineServerPath = Path.Combine(parentPath, "files", "bin", "wineserver");
             this.UmuLauncher = umuLauncher;
+            this.protonLogging = protonLogging;
+            this.protonLoggingVerbose = protonLoggingVerbose;
+            var libDir = Directory.Exists(Path.Combine(parentPath, "files", "lib64")) ? "lib64" : "lib";
+            this.sourceLsc = new FileInfo(Path.Combine(parentPath, "files", libDir, "wine", "x86_64-windows", "lsteamclient.dll"));
         }
         else
         {
@@ -48,6 +60,9 @@ public class WineSettings
             this.SetWineOrWine64(parentPath);
             this.WineServerPath = Path.Combine(parentPath, "wineserver");
             this.UmuLauncher = null;
+            var tmpPath = Directory.GetParent(parentPath).FullName;
+            var libDir = Directory.Exists(Path.Combine(tmpPath, "lib64")) ? "lib64" : "lib";
+            this.sourceLsc = new FileInfo(Path.Combine(tmpPath, libDir, "wine", "x86_64-windows", "lsteamclient.dll"));
         }
         this.FsyncOn = wineSync == RBWineSyncType.FSync || wineSync == RBWineSyncType.NTSync;
         this.NTSyncOn = wineSync == RBWineSyncType.NTSync;
@@ -55,6 +70,7 @@ public class WineSettings
         this.DebugVars = debugVars;
         this.LogFile = logFile;
         this.Prefix = paths.Prefix;
+        this.prefixLsc = new FileInfo(Path.Combine(Prefix.FullName, "drive_c", "windows", "system32", "lsteamclient.dll"));
         this.Paths = paths;
         this.WineDLLOverrides = (WineSettings.WineDLLOverrideIsValid(dlloverrides) && !string.IsNullOrEmpty(dlloverrides) ? dlloverrides + ";" : "") + WINEDLLOVERRIDES;
         this.EnvVars = new Dictionary<string, string>();
@@ -72,8 +88,11 @@ public class WineSettings
                 EnvVars.Add("STORE", "none");
                 EnvVars.Add("PROTON_VERB", "runinprefix");
             }
+            EnvVars.Add("STEAM_COMPAT_INSTALL_PATH", Paths.GameFolder.FullName);
             EnvVars.Add("PROTON_NO_NTSYNC", NTSyncOn ? "0" : "1");
             EnvVars.Add("PROTON_USE_NTSYNC", NTSyncOn ? "1" : "0");
+            // Workaround for GE-Proton11-14 and later. Dalamud crashes if this is not set.
+            EnvVars.Add("PROTON_NO_D7VK", "1");
 
             if (!FsyncOn)
             {
@@ -82,7 +101,7 @@ public class WineSettings
 
             if (WaylandOn)
                 EnvVars.Add("PROTON_ENABLE_WAYLAND", "1");
-
+            
             setSteamCompatMounts();
         }
         else
@@ -94,6 +113,11 @@ public class WineSettings
             if (WaylandOn)
                 EnvVars.Add("DISPLAY", null);
         }
+    }
+
+    public void EnableProtonLogging(bool protonLogging = true)
+    {
+        this.protonLogging = protonLogging;
     }
 
     private void setSteamCompatMounts()
@@ -112,7 +136,7 @@ public class WineSettings
         {
             for (int i = 0; i < 10; i++)
                 importantPaths.Append($":{runtimeDir}/discord-ipc-{i}");
-            importantPaths.Append($"{runtimeDir}/app/com.discordapp.Discord:{runtimeDir}/snap.discord-canary");
+            importantPaths.Append($"{runtimeDir}/app/com.discordapp.Discord:{runtimeDir}/app/com.discordapp.DiscordPTB:{runtimeDir}/app/com.discordapp.DiscordCanary:{runtimeDir}/app/dev.vencord.Vesktop:{runtimeDir}/snap.discord");
         }
         EnvVars.Add("STEAM_COMPAT_MOUNTS", importantPaths.ToString());
     }
@@ -179,4 +203,33 @@ public class WineSettings
             return true;
         return false;
     }
+
+    public bool? LsteamclientFix()
+    {
+        if (!sourceLsc.Exists)
+        {
+            if(prefixLsc.Exists)
+                prefixLsc.Delete();
+            return false;
+        }
+        if (!prefixLsc.Exists)
+        {
+            prefixLsc.CreateAsSymbolicLink(sourceLsc.FullName);
+            return true;
+        }
+        if (prefixLsc.ResolveLinkTarget(false) is null) // File exists, not symlink
+        {
+            prefixLsc.Delete();
+            prefixLsc.CreateAsSymbolicLink(sourceLsc.FullName);
+            return true;
+        }
+        if (prefixLsc.ResolveLinkTarget(true).FullName != sourceLsc.FullName) // Symlink points to wrong target
+        {
+            prefixLsc.Delete();
+            prefixLsc.CreateAsSymbolicLink(sourceLsc.FullName);
+            return true;
+        }
+        return null;
+    }
+
 }
